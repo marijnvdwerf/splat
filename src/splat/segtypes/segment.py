@@ -714,10 +714,19 @@ class Segment:
         items = syms[addr]
 
         # Filter out symbols that are in different top-level segments with the same unique_ram_id
+        cur_parent = self.get_most_parent()
+        addr_in_parent = cur_parent.contains_vram(addr)
+
         items = [
             i
             for i in items
-            if i.segment is None or Segment.visible_ram(self, i.segment)
+            if i.segment is None
+            or (
+                Segment.visible_ram(self, i.segment)
+                and not (
+                    addr_in_parent and i.segment.get_most_parent() != cur_parent
+                )
+            )
         ]
 
         if len(items) > 1:
@@ -735,11 +744,21 @@ class Segment:
 
         items = syms[addr]
 
+        cur_parent = self.get_most_parent()
+        addr_in_parent = cur_parent.contains_vram(addr)
+
         items = [
             i
             for i in items
-            if i.segment is None
-            or Segment.visible_ram(self, i.segment)
+            if (
+                i.segment is None
+                or (
+                    Segment.visible_ram(self, i.segment)
+                    and not (
+                        addr_in_parent and i.segment.get_most_parent() != cur_parent
+                    )
+                )
+            )
             and (type == i.type)
         ]
 
@@ -780,6 +799,13 @@ class Segment:
                     cands = most_parent.symbol_ranges_ram[addr]
                     if cands:
                         ret = cands.pop().data
+            if not ret and not local_only:
+                ret = most_parent.retrieve_symbol(symbols.all_symbols_dict, addr)
+
+                if not ret and search_ranges:
+                    cands = symbols.all_symbols_ranges[addr]
+                    if cands:
+                        ret = cands.pop().data
         elif not local_only:
             ret = most_parent.retrieve_symbol(symbols.all_symbols_dict, addr)
 
@@ -809,7 +835,7 @@ class Segment:
             if ret.rom is None:
                 ret.rom = rom
             if in_segment:
-                if ret.segment is None:
+                if ret.segment is None and not ret.user_declared:
                     ret.segment = most_parent
 
         return ret
